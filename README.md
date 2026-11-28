@@ -10,7 +10,7 @@ Die Scan-App läuft vollständig im Browser. Es werden keine Bestandsdaten auf d
 
 1. Excel-Datei laden (Button „xlsx laden“).
 2. Buchungsmodus wählen (+1 / −1 In Gebrauch oder OVP, oder Umbuchen).
-3. „Scannen starten“ oder Artikelnummer eintippen.
+3. „Scannen starten“ oder Artikelnummer eintippen. Wenn die geladene Datei ein Blatt „Lager“ hat, erscheint eine optionale Lager-Auswahl (nur aus dieser Datei, nicht öffentlich hinterlegt).
 4. „Speichern“ und die erzeugte Datei an denselben Ort zurücklegen (bestehende Datei ersetzen).
 
 Änderungen bleiben bis zum Speichern lokal im Browser. Beim Speichern werden sie auf die aktuell geladene Datei angewendet.

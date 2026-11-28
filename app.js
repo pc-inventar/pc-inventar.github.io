@@ -2,7 +2,7 @@
   const $ = id => document.getElementById(id);
   const C = InvCore, X = XlsxInventar;
   const store = JSON.parse(localStorage.getItem("pcinv") || "null") || { base: [], ops: [], mode: "ovp+" };
-  let catalog = {}, fileBytes = null, view = [], lastScan = { nr: "", t: 0 };
+  let catalog = {}, fileBytes = null, view = [], lastScan = { nr: "", t: 0 }, lagerCodes = [];
   const persist = () => localStorage.setItem("pcinv", JSON.stringify(store));
   const fmt = n => (n || 0).toLocaleString("de-DE", { style: "currency", currency: "EUR" });
   const info = nr => { const c = catalog[nr]; return c ? { name: c[0], price: c[1] || 0, typ: c[2], img: c[3] } : { name: "nicht im Katalog", price: 0, typ: "", img: "" }; };
@@ -30,7 +30,7 @@
     const list = $("list"); list.innerHTML = "";
     for (const it of rows) {
       const i = info(it.nr), d = document.createElement("div"); d.className = "row";
-      d.innerHTML = `<img src="${i.img || ""}" alt=""><div class="t"><b>${esc(i.name)}</b>${esc(it.nr)} · ${fmt(i.price)} · Menge ${C.menge(it)}</div>` +
+      d.innerHTML = `<img src="${i.img || ""}" alt=""><div class="t"><b>${esc(i.name)}</b>${esc(it.nr)}${it.lager ? " · " + esc(it.lager) : ""} · ${fmt(i.price)} · Menge ${C.menge(it)}</div>` +
         stepper("In Gebrauch", it.gebrauch, "gebrauch") + stepper("OVP", it.ovp, "ovp");
       d.querySelectorAll("button").forEach(b => b.onclick = () => act(it.nr, b.dataset.a));
       list.appendChild(d);
@@ -42,9 +42,10 @@
   function act(nrRaw, action, fromScan) {
     const nr = C.normNr(nrRaw);
     if (!/^[A-Za-z0-9]{2,12}$/.test(nr)) { toast("Ungültige Artikelnummer: " + nrRaw, true); beep(false); return false; }
-    const r = C.apply(view, nr, action, X.toSerial(new Date()));
+    const lager = ($("lager") && $("lager").value) || "";
+    const r = C.apply(view, nr, action, X.toSerial(new Date()), lager);
     if (!r.ok) { toast(`${nr}: ${r.msg}`, true); beep(false); return false; }
-    store.ops.push({ nr, action, t: X.toSerial(new Date()) });
+    store.ops.push({ nr, action, t: X.toSerial(new Date()), lager });
     render(); showResult(nr, C.ACTIONS[action].label); beep(true);
     if (!catalog[nr]) toast(`${nr} ist nicht im Katalog (ausgelaufen?) – wurde trotzdem gebucht`);
     return true;
@@ -53,25 +54,40 @@
     const i = info(nr), it = view.find(x => x.nr === nr) || { gebrauch: 0, ovp: 0 };
     $("result").hidden = false; $("rimg").src = i.img || "";
     $("rname").textContent = i.name; $("rsub").textContent = `${nr} · ${fmt(i.price)} · ${label}`;
-    $("rcnt").textContent = `In Gebrauch ${it.gebrauch || 0} · OVP ${it.ovp || 0} · Menge ${C.menge(it)}`;
+    $("rcnt").textContent = `In Gebrauch ${it.gebrauch || 0} · OVP ${it.ovp || 0} · Menge ${C.menge(it)}` + (it.lager ? ` · Lager ${it.lager}` : "");
   }
   $("btnUndo").onclick = () => { const o = store.ops.pop(); if (o) { render(); toast("Rückgängig: " + o.nr + " " + C.ACTIONS[o.action].label); $("result").hidden = true; } };
   $("btnNr").onclick = () => { if (act($("nr").value, store.mode)) $("nr").value = ""; };
   $("nr").addEventListener("keydown", e => { if (e.key === "Enter") $("btnNr").click(); });
   $("q").oninput = render;
 
+  function fillLager() {
+    const sel = $("lager"), bar = $("lagerbar");
+    if (!sel || !bar) return;
+    const cur = sel.value;
+    sel.innerHTML = '<option value="">– keins –</option>';
+    for (const x of lagerCodes) {
+      const o = document.createElement("option");
+      o.value = x.code;
+      o.textContent = x.beschreibung ? (x.code + " – " + x.beschreibung) : x.code;
+      sel.appendChild(o);
+    }
+    if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+    bar.hidden = lagerCodes.length === 0;
+  }
+
   // ---------- Dateien ----------
   $("btnLoad").onclick = () => $("file").click();
   $("file").onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { fileBytes = new Uint8Array(await f.arrayBuffer()); store.base = await X.read(JSZip, fileBytes, DOMParser); render(); toast(`Geladen: ${store.base.length} Artikel im Inventar`); }
+    try { fileBytes = new Uint8Array(await f.arrayBuffer()); store.base = await X.read(JSZip, fileBytes, DOMParser); lagerCodes = await X.readLagerCodes(JSZip, fileBytes, DOMParser); fillLager(); render(); toast(`Geladen: ${store.base.length} Artikel im Inventar`); }
     catch (err) { toast("Datei nicht lesbar: " + err.message, true); }
     e.target.value = "";
   };
   $("btnGraph").onclick = async () => {
     try {
       if (!GraphFile.signedIn()) return GraphFile.signIn();
-      const cur = await GraphFile.download(); store.base = await X.read(JSZip, cur.bytes, DOMParser); render(); toast(`OneDrive geladen: ${store.base.length} Artikel`);
+      const cur = await GraphFile.download(); store.base = await X.read(JSZip, cur.bytes, DOMParser); lagerCodes = await X.readLagerCodes(JSZip, cur.bytes, DOMParser); fillLager(); render(); toast(`OneDrive geladen: ${store.base.length} Artikel`);
     } catch (err) { toast(err.message, true); }
   };
   async function transform(bytes) {

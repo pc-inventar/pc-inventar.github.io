@@ -27,3 +27,8 @@ img[src=""],img:not([src]){visibility:hidden}
 
 header a.quiet{color:#fff;font-size:12px;opacity:.9;text-decoration:none}
 header a.quiet:hover{text-decoration:underline}
+
+#lagerbar{display:flex;gap:8px;align-items:center}
+#lagerbar[hidden]{display:none!important}
+#lagerbar label{font-size:14px;color:#444}
+#lagerbar select{flex:1;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;font:inherit}

@@ -6,8 +6,8 @@
   if (typeof module === "object" && module.exports) module.exports = factory();
   else root.XlsxInventar = factory();
 })(typeof self !== "undefined" ? self : this, function () {
-  const SHEET = "Inventar", FIRST = 4, COLS = "ABCDEFGHIJ";
-  const COL = { nr: "A", gebrauch: "F", ovp: "G", geaendert: "J" };
+  const SHEET = "Inventar", LAGER_SHEET = "Lager", FIRST = 4, COLS = "ABCDEFGHIJK";
+  const COL = { nr: "A", gebrauch: "F", ovp: "G", geaendert: "J", lager: "K" };
   const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
   function parse(DP, s) { return new DP().parseFromString(s, "application/xml"); }
@@ -26,12 +26,12 @@
     return out.join("/");
   }
 
-  async function locate(zip, DP) {
+  async function locateSheet(zip, DP, name) {
     const wbXml = await zip.file("xl/workbook.xml").async("string");
     const wb = parse(DP, wbXml);
     const sheets = Array.from(wb.getElementsByTagName("sheet"));
-    const sh = sheets.find(s => s.getAttribute("name") === SHEET);
-    if (!sh) throw new Error("Blatt 'Inventar' nicht gefunden");
+    const sh = sheets.find(s => s.getAttribute("name") === name);
+    if (!sh) return null;
     const rid = sh.getAttributeNS(REL, "id") || sh.getAttribute("r:id");
     const rels = parse(DP, await zip.file("xl/_rels/workbook.xml.rels").async("string"));
     const rel = Array.from(rels.getElementsByTagName("Relationship")).find(r => r.getAttribute("Id") === rid);
@@ -44,6 +44,11 @@
       if (tr) tablePath = normTarget(sheetPath.replace(/[^/]+$/, ""), tr.getAttribute("Target"));
     }
     return { sheetPath, tablePath, wbDoc: wb };
+  }
+  async function locate(zip, DP) {
+    const found = await locateSheet(zip, DP, SHEET);
+    if (!found) throw new Error("Blatt 'Inventar' nicht gefunden");
+    return found;
   }
 
   async function sharedStrings(zip, DP) {
@@ -73,8 +78,9 @@
       const r = parseInt(row.getAttribute("r"), 10); if (r < FIRST) continue;
       const g = {}; for (const c of kids(row, "c")) g[colOf(c.getAttribute("r"))] = cellValue(c, ss);
       const nr = g[COL.nr] == null ? "" : String(g[COL.nr]).trim();
-      if (!nr && g[COL.gebrauch] == null && g[COL.ovp] == null) continue;
-      out.push({ nr, gebrauch: g[COL.gebrauch] ?? 0, ovp: g[COL.ovp] ?? 0, geaendert: g[COL.geaendert] ?? null });
+      const lager = g[COL.lager] == null ? "" : String(g[COL.lager]).trim();
+      if (!nr && g[COL.gebrauch] == null && g[COL.ovp] == null && !lager) continue;
+      out.push({ nr, gebrauch: g[COL.gebrauch] ?? 0, ovp: g[COL.ovp] ?? 0, geaendert: g[COL.geaendert] ?? null, lager });
     }
     return out;
   }
@@ -104,7 +110,7 @@
     if (!tmpl) throw new Error("Vorlagenzeile 4 fehlt");
     const tmplClone = tmpl.cloneNode(true);
     for (const r of rows) if (parseInt(r.getAttribute("r"), 10) >= FIRST) sd.removeChild(r);
-    const list = items.length ? items : [{ nr: "", gebrauch: null, ovp: null, geaendert: null }];
+    const list = items.length ? items : [{ nr: "", gebrauch: null, ovp: null, geaendert: null, lager: "" }];
     list.forEach((it, i) => {
       const r = FIRST + i, row = tmplClone.cloneNode(true);
       row.setAttribute("r", String(r));
@@ -121,6 +127,7 @@
       setNumber(have[COL.gebrauch], it.gebrauch);
       setNumber(have[COL.ovp], it.ovp);
       setNumber(have[COL.geaendert], it.geaendert);
+      if (have[COL.lager]) setText(have[COL.lager], it.lager || "");
       sd.appendChild(row);
     });
     const last = FIRST + list.length - 1;
@@ -147,6 +154,38 @@
     return zip.generateAsync({ type, compression: "DEFLATE", compressionOptions: { level: 6 } });
   }
 
+  /** Liest Codes aus dem Blatt "Lager" der geladenen Datei. Keine fest einprogrammierten Orte. */
+  async function readLagerCodes(JSZip, bytes, DP) {
+    const zip = await JSZip.loadAsync(bytes);
+    const found = await locateSheet(zip, DP, LAGER_SHEET);
+    if (!found) return [];
+    const ss = await sharedStrings(zip, DP);
+    const doc = parse(DP, await zip.file(found.sheetPath).async("string"));
+    let codeCol = null, descCol = null, headerR = null;
+    for (const row of Array.from(doc.getElementsByTagName("row"))) {
+      const r = parseInt(row.getAttribute("r"), 10);
+      for (const c of kids(row, "c")) {
+        const v = cellValue(c, ss);
+        if (v == null) continue;
+        const t = String(v).trim();
+        if (t === "Code") { codeCol = colOf(c.getAttribute("r")); headerR = r; }
+        if (t === "Beschreibung") descCol = colOf(c.getAttribute("r"));
+      }
+      if (headerR) break;
+    }
+    if (!codeCol) return [];
+    const out = [];
+    for (const row of Array.from(doc.getElementsByTagName("row"))) {
+      const r = parseInt(row.getAttribute("r"), 10);
+      if (r <= headerR) continue;
+      const g = {}; for (const c of kids(row, "c")) g[colOf(c.getAttribute("r"))] = cellValue(c, ss);
+      const code = g[codeCol] == null ? "" : String(g[codeCol]).trim();
+      if (!code) continue;
+      out.push({ code, beschreibung: descCol && g[descCol] != null ? String(g[descCol]).trim() : "" });
+    }
+    return out;
+  }
+
   const toSerial = d => 25569 + (d.getTime() - d.getTimezoneOffset() * 60000) / 86400000;
-  return { read, write, toSerial, SHEET, FIRST };
+  return { read, write, readLagerCodes, toSerial, SHEET, FIRST };
 });

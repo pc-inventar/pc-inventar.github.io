@@ -12,16 +12,17 @@
     "zurueck":   { label: "In Gebrauch → OVP",      d: { gebrauch: -1, ovp: +1 } },
   };
   /** Wendet Aktion an. Gibt {ok, items, undo, msg}. Bestand wird nie negativ. */
-  function apply(items, nr, action, serial) {
+  function apply(items, nr, action, serial, lager) {
     nr = normNr(nr); const a = ACTIONS[action];
     if (!nr || !a) return { ok: false, items, msg: "Ungültige Eingabe" };
     const next = items.map(x => ({ ...x }));
     let it = next.find(x => x.nr === nr);
     const before = it ? { ...it } : null;
-    if (!it) { it = { nr, gebrauch: 0, ovp: 0, geaendert: null }; next.push(it); }
+    if (!it) { it = { nr, gebrauch: 0, ovp: 0, geaendert: null, lager: "" }; next.push(it); }
     const g = (it.gebrauch || 0) + (a.d.gebrauch || 0), o = (it.ovp || 0) + (a.d.ovp || 0);
     if (g < 0 || o < 0) return { ok: false, items, msg: "Bestand wäre negativ (" + a.label + ")" };
     it.gebrauch = g; it.ovp = o; it.geaendert = serial;
+    if (lager) it.lager = lager;
     return { ok: true, items: next, undo: { nr, before }, msg: a.label };
   }
   function undo(items, u) {
