@@ -24,3 +24,6 @@ input{font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;
 #toast.err{background:#a00}
 [hidden]{display:none!important}
 img[src=""],img:not([src]){visibility:hidden}
+
+header a.quiet{color:#fff;font-size:12px;opacity:.9;text-decoration:none}
+header a.quiet:hover{text-decoration:underline}

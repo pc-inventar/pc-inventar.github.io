@@ -2,7 +2,9 @@
 
 Statische Web-App zum Erfassen eines Bestands per Kamera (Code-39-Strichcode = Artikelnummer) in einer Excel-Datei mit den Blättern „Katalog“ und „Inventar“.
 
-Die Seite läuft vollständig im Browser. Es werden keine Bestandsdaten auf diesem Server gespeichert. Die Katalogdaten (Artikelnummer, Name, Preis, Bild-URL) stammen aus dem öffentlichen Shop.
+Der Katalog ohne Scan-Funktion steht unter [/katalog/](katalog/) bereit (Suche, Filter, Preise).
+
+Die Scan-App läuft vollständig im Browser. Es werden keine Bestandsdaten auf diesem Server gespeichert. Die Katalogdaten (Artikelnummer, Name, Preis, Bild-URL) stammen aus dem öffentlichen Shop.
 
 ## Nutzung
 
