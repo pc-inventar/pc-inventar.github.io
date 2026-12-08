@@ -24,7 +24,7 @@
     return m ? `${m[3]}.${m[2]}.${m[1]}` : s;
   }
 
-  const state = { view: "karten", sort: "name", dir: 1, q: "", kat: "", typ: "", angebot: false, items: [] };
+  const state = { view: "karten", sort: "preis-ab", q: "", kat: "", typ: "", angebot: false, items: [] };
 
   function filtered() {
     const q = state.q.trim().toLowerCase();
@@ -38,12 +38,23 @@
       }
       return true;
     });
+    const byNr = (a, b) => String(a.nr).localeCompare(String(b.nr), "de", { numeric: true, sensitivity: "base" });
+    const price = it => (it.cur == null || it.cur === "" || isNaN(Number(it.cur))) ? null : Number(it.cur);
+    // Preis-Sortierung: Artikel ohne Preis immer ans Ende.
+    const byPrice = sign => (a, b) => {
+      const pa = price(a), pb = price(b);
+      if (pa == null && pb == null) return 0;
+      if (pa == null) return 1;
+      if (pb == null) return -1;
+      return sign * (pa - pb);
+    };
     const cmp = {
+      "preis-ab": byPrice(-1),
+      "preis-auf": byPrice(1),
       name: (a, b) => a.name.localeCompare(b.name, "de", { sensitivity: "base" }),
-      nr: (a, b) => String(a.nr).localeCompare(String(b.nr), "de", { numeric: true, sensitivity: "base" }),
-      preis: (a, b) => (a.cur ?? 1e12) - (b.cur ?? 1e12)
-    }[state.sort];
-    list.sort((a, b) => state.dir * cmp(a, b) || a.nr.localeCompare(b.nr, "de", { numeric: true }));
+      nr: byNr
+    }[state.sort] || byPrice(-1);
+    list.sort((a, b) => cmp(a, b) || byNr(a, b));
     return list;
   }
 
@@ -93,7 +104,6 @@
     $("count").textContent = list.length === state.items.length
       ? `${list.length} Artikel`
       : `${list.length} von ${state.items.length} Artikeln`;
-    $("dir").textContent = state.sort === "preis" ? (state.dir > 0 ? "niedrig–hoch" : "hoch–niedrig") : (state.dir > 0 ? "A–Z" : "Z–A");
     $("vKarten").className = state.view === "karten" ? "on" : "";
     $("vListe").className = state.view === "liste" ? "on" : "";
     const main = $("main");
@@ -107,7 +117,6 @@
   $("typ").addEventListener("change", () => { state.typ = $("typ").value; render(); });
   $("angebot").addEventListener("change", () => { state.angebot = $("angebot").checked; render(); });
   $("sort").addEventListener("change", () => { state.sort = $("sort").value; render(); });
-  $("dir").addEventListener("click", () => { state.dir *= -1; render(); });
   $("vKarten").addEventListener("click", () => { state.view = "karten"; render(); });
   $("vListe").addEventListener("click", () => { state.view = "liste"; render(); });
 
